@@ -1,33 +1,14 @@
-const PAPER_TAGS = new Set(['P', 'BR', 'EM', 'STRONG', 'OL', 'UL', 'LI'])
+import { buildPublicFragment, publicHTML } from '@/public/visible-text'
 
+/**
+ * 印制校样口径：保留段落、强调与题目选项列表（OL/UL/LI）。
+ * 具体清洗规则统一收在 @/public/visible-text，与现场简报共用同一实现，
+ * 仅标签口径不同。
+ */
 export function proofBody(source: string): DocumentFragment {
-  const input = document.createElement('template')
-  input.innerHTML = source
-
-  function copy(parent: Node, output: Node): void {
-    for (const node of parent.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        output.appendChild(document.createTextNode(node.textContent ?? ''))
-        continue
-      }
-      if (!(node instanceof Element)) continue
-      if (PAPER_TAGS.has(node.tagName)) {
-        const element = document.createElement(node.tagName.toLowerCase())
-        copy(node, element)
-        output.appendChild(element)
-      } else {
-        copy(node, output)
-      }
-    }
-  }
-
-  const safe = document.createDocumentFragment()
-  copy(input.content, safe)
-  return safe
+  return buildPublicFragment(source, 'proof')
 }
 
 export function proofHTML(source: string): string {
-  const wrapper = document.createElement('div')
-  wrapper.append(proofBody(source))
-  return wrapper.innerHTML
+  return publicHTML(source, 'proof')
 }

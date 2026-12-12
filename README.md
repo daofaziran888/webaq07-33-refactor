@@ -13,10 +13,14 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端（唯一运行单元）
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/PrintProofs.vue   印制校样入口（校样口径渲染、准印/退回、签发）
+│   ├── src/public/visible-text.ts  两入口共用的公开渲染清洗（bulletin/proof 两口径）
+│   ├── src/bulletin/          现场简报台：简报存储、引文、更正/勘误/替换与回查
+│   ├── desk.html              现场简报独立入口（挂载 src/bulletin/desk-main.ts）
 │   ├── src/domain/           每个模块独立数据计算与状态逻辑
 │   ├── src/api/local-service.ts   本地数据服务：列表、筛选、动作流转、导出
 │   ├── src/data/             模块元数据 / 示例数据 / localStorage 持久化
-│   └── vite.config.ts        dev server 配置（open: false，无 /api 代理）
+│   └── vite.config.ts        dev server 配置（open: false，无 /api 代理；多页入口）
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -70,6 +74,26 @@ npm run build
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
 - 想回到初始数据：清掉浏览器里 `exam-proof-desk:entries` 这一项，或调用 `resetModule(模块)`。
+
+## 现场简报与公开渲染口径
+
+两个公开入口共用 `frontend/src/public/visible-text.ts` 这一套清洗渲染，只按入口切换标签口径：
+
+| 入口 | 页面 | 允许的标签 | 同一份带选项列表的文本 |
+| --- | --- | --- | --- |
+| 现场简报 | `desk.html`（`src/bulletin/desk-main.ts` + `BulletinDesk.vue`） | `P` / `BR` / `EM` / `STRONG` | 保留段落与强调；`OL/UL/LI` 不保留列表结构，条目按既有行为展开为可见文句 |
+| 印制校样 | 工作台「印制校样」（`src/views/PrintProofs.vue`、`src/proof/content.ts`、下载考生校样） | 简报口径 + `OL` / `UL` / `LI` | 题目选项仍以列表列出 |
+
+两条口径都是既有行为，互不替换。渲染时只重建白名单元素与文本节点，**不复制任何属性**（`style`、`class`、`data-*`、`title` 等装饰属性不进入公开 DOM）；内部备注是校样的独立字段，只留在工作台与本地数据层，不会被任一公开渲染带出。旧的根目录 `bulletin.js` 保留为 `renderBulletin(article, text)` 兼容包装，内部同样转到共享实现。
+
+### 简报引用、退回与更正闭环
+
+- 校样数据仍在 `exam-proof-desk:print-proof-v1`；简报数据在 `exam-proof-desk:bulletins-v1`。首次打开简报台会把旧键 `field-bulletin` 的单条草稿迁移成一份待发布简报，并继续回写该旧键。
+- 在简报台「引用已准印考生稿」选择校样（或在校样行点「引用到现场简报」跨入口带意图跳转），会留下引文记录：来源校样 id、试卷号/题号、引用当时的原始正文快照、按简报口径渲染的原引文文字、引用时间与当时状态。正文粘贴同一份文字时，系统也会按公开可见文字自动识别来源。
+- 校样在「印制校样」被办理为「退回」后，简报引文按实时来源状态标记失效并持续提示；原引文与来源坐标始终保留可查。
+  - **待发布简报**：发布守卫会拦截仍有未更正失效引文的文稿；编辑必须在引文卡片上「从原引文办理更正」，更正文句经文本节点区间替换实际写回正文（找不到原句时追加更正段落）。重开文稿后，失效提示与更正结果都仍在；更正完成后点「发布简报（首次发布）」按首次发布办理，不产生勘误或替换记录。
+  - **已出具简报**：可二选一办理——①「给读者补指向原引文的勘误」，读者预览出现勘误区，保留原引文与来源坐标；②「重新发布经确认的替代简报」，新简报直接发布并反向链接旧版，旧版标记为「已被替换」并向读者展示替代版入口。
+- 页底「原引文回查」按试卷号/题号汇总全部引文的办理结论：引用有效、草稿已更正·待首次发布、草稿更正后首次发布、已补勘误、已整份替换、失效待办理；后来者据此区分领取的是勘误还是整份替换。
 
 ## 印制校样与构建交付
 
